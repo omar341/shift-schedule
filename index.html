@@ -363,14 +363,15 @@ function renderGroups(){
 }
 
 function renderCard(){
-  var s = stateFor(sel);
+  var ps = personState(person, sel, groupMode);
+  var s = ps.st;
   document.getElementById('card').setAttribute('data-state', s.key);
   document.getElementById('date').textContent = fullFmt.format(sel);
   document.getElementById('who').textContent = groupMode ? 'وردية ' + person.g.name : (person.name === person.g.name ? person.name : person.name + ' (وردية ' + person.g.name + ')');
   document.getElementById('label').textContent = s.label;
   document.getElementById('hours').textContent = s.hours;
   var bd = document.getElementById('swBadge');
-  if(s.tag === 'sw'){ bd.hidden = false; bd.textContent = '↔ ' + (s.st.note || 'تبديل'); }
+  if(ps.tag === 'sw'){ bd.hidden = false; bd.textContent = '↔ ' + (s.note || 'تبديل'); }
   else { bd.hidden = true; bd.textContent = ''; }
   document.getElementById('note').textContent = s.note;
 }
