@@ -12,7 +12,7 @@
   --bg:#eef1f4; --surface:#ffffff; --ink:#14202b; --muted:#5b6b7a; --line:#d5dce3; --ring:#2f6bff;
   --day-bg:#f4b73f; --day-ink:#2a1d00;
   --night-bg:#2c3170; --night-ink:#f1f2ff;
-  --off-bg:#1f8a70; --off-ink:#ffffff;
+  --off-bg:#1d8469; --off-ink:#ffffff;
   color-scheme:light;
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px);
@@ -151,10 +151,13 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .tag[data-state="pending"]{--c-bg:transparent; --c-ink:var(--muted); border:1px dashed var(--line)}
 .tag[data-state="agreed"]{--c-bg:var(--day-bg); --c-ink:var(--day-ink)}
 .swacts{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px}
-.opsline{margin-top:10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; font-size:.95rem}
-.opslab{opacity:.75}
+.opsline{margin-top:10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; font-size:.95rem; color:inherit}
+.opslab{opacity:.9}
 .opsblk{margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); font-size:.92rem; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px}
 .opsblk .sub, .opsline .sub{font-size:.85rem}
+.opsline .sub{color:inherit; opacity:.95}
+.opsblk .opslab{color:var(--muted); opacity:1}
+.card[data-state="off"] .opsline .opslab, .card[data-state="off"] .opsline .sub{opacity:1}
 .tag[data-state="ops"]{--c-bg:transparent; --c-ink:currentColor; border:1px solid currentColor}
 </style>
 </head>
