@@ -496,12 +496,13 @@ document.getElementById('mnext').addEventListener('click', function(){ moveMonth
 
 // ---- logic (pure)
 var STORE = 'airport2.shifts.v1';
-var data = {leaves:[], holidays:null, trip:{who:'', out:[], ret:[]}};
+var data = {leaves:[], holidays:null, holT:0, trip:{who:'', out:[], ret:[]}};
+var tombs = {};
 var DEF_HOL = ['2026-01-07','2026-01-29','2026-03-19','2026-03-20','2026-03-22','2026-03-23','2026-04-12','2026-04-13','2026-04-25','2026-05-01','2026-05-26','2026-05-27','2026-05-28','2026-06-18','2026-07-02','2026-07-23','2026-08-27','2026-10-08',
   '2027-01-07','2027-01-28','2027-03-09','2027-03-10','2027-03-11','2027-04-25','2027-05-01','2027-05-02','2027-05-03','2027-05-15','2027-05-16','2027-05-17','2027-05-18','2027-05-19','2027-06-06','2027-07-01','2027-07-23','2027-10-07'];
 function normLeave(L){ if(!L.start){ L.start = L.date; } if(!L.end){ L.end = L.start; } L.id = String(L.id); return L; }
-function loadData(){ try{ var s = JSON.parse(localStorage.getItem(STORE) || 'null'); if(s){ data.leaves = (s.leaves || []).map(normLeave); data.trip = s.trip || data.trip; data.holidays = s.holidays || null; } }catch(e){} }
-function saveData(){ try{ localStorage.setItem(STORE, JSON.stringify(data)); }catch(e){} }
+function loadData(){ try{ var s = JSON.parse(localStorage.getItem(STORE) || 'null'); if(s){ data.leaves = (s.leaves || []).map(normLeave); data.trip = s.trip || data.trip; data.holidays = s.holidays || null; data.holT = s.holT || 0; tombs = s.tombs || {}; } }catch(e){} }
+function saveData(){ try{ localStorage.setItem(STORE, JSON.stringify({leaves:data.leaves, trip:data.trip, holidays:data.holidays, holT:data.holT || 0, tombs:tombs})); }catch(e){} }
 function holList(){ return (data.holidays || DEF_HOL).slice().sort(); }
 function countLeaveDays(a, b){
   if(!a || !b || b < a) return 0;
@@ -622,8 +623,15 @@ function startEdit(L){
   window.scrollTo(0, 0);
 }
 function persistLeave(L){
-  if(!DB){ saveData(); return Promise.resolve(); }
-  return DB.collection('leaves').doc(L.id).set({id:L.id, start:L.start, end:L.end, who:L.who, sub:L.sub || '', days:L.days});
+  L.t = Date.now();
+  saveData();
+  return syncFlush();
+}
+function syncDeleteLeaf(id){
+  tombs[id] = {del:1, t:Date.now()};
+  data.leaves = data.leaves.filter(function(x){ return x.id !== id; });
+  saveData();
+  return syncFlush();
 }
 function saveLeave(){
   var start = v('lvStart'), end = v('lvEnd'), who = v('lvWho'), sub = v('lvSub');
@@ -668,7 +676,7 @@ function renderLeaves(){
     d.addEventListener('click', function(){
       data.leaves = data.leaves.filter(function(x){ return x !== L; });
       if(editId === L.id) endEdit();
-      if(DB){ DB.collection('leaves').doc(L.id).delete().catch(function(){ setMsg('lvMsg', 'err', 'مقدرتش أمسح الإجازة. مفيش صلاحية كتابة.'); }); } else { saveData(); }
+      syncDeleteLeaf(L.id);
       renderLeaves(); render();
       setMsg('lvMsg', 'ok', 'الإجازة اتلغت.');
     });
@@ -692,26 +700,131 @@ function renderHolidays(){
 }
 function setHolidays(arr){
   data.holidays = arr;
-  if(DB){ DB.doc('config/holidays').set({dates:arr}).catch(function(){ setMsg('lvMsg', 'err', 'مقدرتش أحفظ الأيام الرسمية للكل. مفيش صلاحية كتابة.'); }); } else { saveData(); }
+  data.holT = Date.now();
+  saveData();
+  syncFlush();
   renderHolidays(); updDays(); renderLeaves();
 }
-var DB = null;
+// ---- shared storage: free Supabase project over its REST API, offline-first
+var SUPA_URL = 'https://dqjqlhwjrhqimaluildp.supabase.co';
+var SUPA_KEY = 'sb_publishable_0-tjeOL0f_krqg3l6GzqFQ_HXAOhnvN';
+var srvMap = {};
+var srvHolT = 0;
+var sync = {busy:false, online:false, lastOk:0, timer:null};
+
+function sHeaders(extra){
+  var h = {'apikey':SUPA_KEY, 'Authorization':'Bearer ' + SUPA_KEY};
+  if(extra){ for(var k in extra){ h[k] = extra[k]; } }
+  return h;
+}
+function rowOf(L){
+  return {id:L.id, who:L.who || '', start_date:L.start, end_date:L.end, sub:L.sub || '', days:L.days || 0, deleted:false, updated_at:L.t || Date.now()};
+}
+function fromRow(r){
+  return normLeave({id:r.id, who:r.who, start:r.start_date, end:r.end_date, sub:r.sub, days:r.days, t:r.updated_at || 0});
+}
+function syncMsg(){
+  var el2 = document.getElementById('lvShare');
+  if(!el2) return;
+  if(sync.busy){ el2.textContent = 'بيحفظ التغييرات على النت...'; return; }
+  if(!sync.online){ el2.textContent = 'مش متصل بالنت دلوقتي. اللي على الشاشة محفوظ على جهازك، وأول ما الاتصال يرجع هيتزامن لوحده.'; return; }
+  el2.textContent = 'الإجازات دي مشتركة: أي حد يفتح اللينك بيشوفها. آخر مزامنة ' + (sync.lastOk ? new Date(sync.lastOk).toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'}) : '—');
+}
+function sigOf(L){ return [L.who, L.start, L.end, L.sub || ''].join('|'); }
+
+function mergeServer(rows, cfg){
+  var changed = false;
+  srvMap = {};
+  (rows || []).forEach(function(r){ srvMap[r.id] = r; });
+  var byId = {};
+  data.leaves.forEach(function(L){ byId[L.id] = L; });
+  (rows || []).forEach(function(r){
+    var mine = byId[r.id];
+    if(r.deleted){
+      if(!tombs[r.id] || (r.updated_at || 0) > (tombs[r.id].t || 0)) tombs[r.id] = {del:1, t:r.updated_at || 0};
+      if(mine){ data.leaves = data.leaves.filter(function(x){ return x.id !== r.id; }); changed = true; }
+      return;
+    }
+    if(tombs[r.id] && (r.updated_at || 0) <= (tombs[r.id].t || 0)) return;
+    if(!mine){ data.leaves.push(fromRow(r)); changed = true; return; }
+    if((r.updated_at || 0) > (mine.t || 0)){
+      mine.who = r.who; mine.start = r.start_date; mine.end = r.end_date;
+      mine.sub = r.sub || ''; mine.days = r.days; mine.t = r.updated_at || 0;
+      changed = true;
+    }
+  });
+  if(cfg && cfg.dates && (cfg.updated_at || 0) > (data.holT || 0)){
+    data.holidays = cfg.dates.slice(); data.holT = cfg.updated_at || 0; changed = true;
+  }
+  srvHolT = (cfg && cfg.updated_at) || 0;
+  var seen = {}, keep = [];
+  data.leaves.slice().sort(function(a, b){ return (srvMap[a.id] ? 0 : 1) - (srvMap[b.id] ? 0 : 1); }).forEach(function(L){
+    var k = sigOf(L);
+    if(seen[k]){ changed = true; return; }
+    seen[k] = 1; keep.push(L);
+  });
+  data.leaves = keep;
+  if(changed){ saveData(); renderLeaves(); renderHolidays(); updDays(); render(); }
+}
+
+function syncPull(){
+  return Promise.all([
+    fetch(SUPA_URL + '/rest/v1/leaves?select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); }),
+    fetch(SUPA_URL + '/rest/v1/config?id=eq.holidays&select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
+  ]).then(function(res){
+    sync.online = true; sync.lastOk = Date.now();
+    mergeServer(res[0], res[1] && res[1][0]);
+    syncMsg();
+  }).catch(function(){
+    sync.online = false; syncMsg();
+  });
+}
+
+function syncFlush(){
+  var rows = [];
+  data.leaves.forEach(function(L){
+    var s = srvMap[L.id];
+    if(!s || s.deleted || (L.t || 0) > (s.updated_at || 0)) rows.push(rowOf(L));
+  });
+  Object.keys(tombs).forEach(function(id){
+    var s = srvMap[id];
+    if(!s || (s.updated_at || 0) < (tombs[id].t || 0)){
+      rows.push({id:id, who:'', start_date:null, end_date:null, sub:'', days:0, deleted:true, updated_at:tombs[id].t || 0});
+    }
+  });
+  var jobs = [];
+  if(rows.length){
+    jobs.push(fetch(SUPA_URL + '/rest/v1/leaves', {
+      method:'POST', cache:'no-store',
+      headers:sHeaders({'Content-Type':'application/json', 'Prefer':'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify(rows)
+    }).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); }));
+  }
+  if(data.holT && data.holT > srvHolT){
+    jobs.push(fetch(SUPA_URL + '/rest/v1/config', {
+      method:'POST', cache:'no-store',
+      headers:sHeaders({'Content-Type':'application/json', 'Prefer':'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify([{id:'holidays', dates:(data.holidays || []).slice(), updated_at:data.holT}])
+    }).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); }));
+  }
+  if(!jobs.length) return Promise.resolve();
+  sync.busy = true; syncMsg();
+  return Promise.all(jobs).then(function(){
+    sync.busy = false; sync.online = true; sync.lastOk = Date.now(); syncMsg();
+    return syncPull();
+  }).catch(function(){
+    sync.busy = false; sync.online = false; syncMsg();
+  });
+}
+
 function initDb(){
-  if(!(window.claude && window.claude.use)) return;
-  window.claude.use('db').then(function(db){
-    if(!db) return;
-    DB = db;
-    document.getElementById('lvShare').textContent = 'الإجازات دي مشتركة: أي حد يفتح اللينك بيشوفها.';
-    db.collection('leaves').onSnapshot(function(snap){
-      data.leaves = snap.docs.map(function(d){ var o = Object.assign({}, d.data()); o.id = d.id; return normLeave(o); });
-      renderLeaves(); render();
-    }, function(){ DB = null; document.getElementById('lvShare').textContent = 'الحفظ على جهازك بس.'; });
-    db.doc('config/holidays').onSnapshot(function(sn){
-      var x = sn.exists ? sn.data() : null;
-      data.holidays = x && x.dates ? x.dates.slice() : null;
-      renderHolidays(); updDays(); renderLeaves();
-    }, function(){});
-  }).catch(function(){});
+  syncMsg();
+  syncPull().then(function(){ syncFlush(); });
+  if(sync.timer) clearInterval(sync.timer);
+  sync.timer = setInterval(function(){ if(document.visibilityState === 'visible') syncPull(); }, 25000);
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') syncPull(); });
+  window.addEventListener('online', function(){ syncPull().then(syncFlush); });
+  window.addEventListener('focus', function(){ syncPull(); });
 }
 
 // ---- Gemini API Integration
