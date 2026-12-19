@@ -151,6 +151,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .tag[data-state="pending"]{--c-bg:transparent; --c-ink:var(--muted); border:1px dashed var(--line)}
 .tag[data-state="agreed"]{--c-bg:var(--day-bg); --c-ink:var(--day-ink)}
 .swacts{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px}
+.opsline{margin-top:10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; font-size:.95rem}
+.opslab{opacity:.75}
+.opsblk{margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); font-size:.92rem; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px}
+.opsblk .sub, .opsline .sub{font-size:.85rem}
+.tag[data-state="ops"]{--c-bg:transparent; --c-ink:currentColor; border:1px solid currentColor}
 </style>
 </head>
 <body>
@@ -179,6 +184,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
     <div class="hours" id="hours"></div>
     <div id="swBadge" class="badge" hidden></div>
     <div class="note" id="note"></div>
+    <div class="opsline" id="opsLine"></div>
   </section>
 
   <section class="team">
@@ -275,6 +281,12 @@ var STATES = [
 ];
 var PEOPLE = [];
 GROUPS.forEach(function(g){ g.members.forEach(function(n){ PEOPLE.push({name:n, g:g}); }); });
+
+// مدير العمليات المتواجد: ثروت وأحمد علاء، يوم ويوم. السبت 19 ديسمبر 2026 = ثروت.
+var OPS = ['ثروت', 'أحمد علاء'];
+var OPS_ANCHOR = Date.UTC(2026, 11, 19);
+var OPS_HOURS = 'من 2 العصر لـ 12 بالليل';
+function opsFor(t){ var n = Math.round((t - OPS_ANCHOR) / DAY); return OPS[((n % 2) + 2) % 2]; }
 
 var fullFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
 var monthFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {month:'long', year:'numeric', timeZone:'UTC'});
@@ -374,6 +386,19 @@ function renderCard(){
   if(ps.tag === 'sw'){ bd.hidden = false; bd.textContent = '↔ تبديل مع ' + (ps.swWith || ''); }
   else { bd.hidden = true; bd.textContent = ''; }
   document.getElementById('note').textContent = s.note;
+  renderOpsLine(s.key);
+}
+
+function renderOpsLine(stateKey){
+  var box = document.getElementById('opsLine');
+  if(!box) return;
+  box.textContent = '';
+  box.appendChild(el('span', 'opslab', 'مدير العمليات المتواجد:'));
+  box.appendChild(el('strong', null, opsFor(sel)));
+  var txt = stateKey === 'day' ? 'من 2 العصر لـ 8 بليل (آخر 6 ساعات من الوردية)'
+          : stateKey === 'night' ? 'من 8 بليل لـ 12 بالليل (أول 4 ساعات)، وبعد كده مفيش مدير عمليات لحد 8 الصبح'
+          : OPS_HOURS;
+  box.appendChild(el('span', 'sub', txt));
 }
 
 function renderTeam(){
@@ -473,6 +498,15 @@ function renderTeam(){
       blk.appendChild(mem);
       col.appendChild(blk);
     });
+    if(r.key === 'day' || r.key === 'night'){
+      var ob = el('div', 'opsblk');
+      ob.appendChild(el('span', 'opslab', 'مدير العمليات:'));
+      ob.appendChild(el('strong', null, opsFor(sel)));
+      ob.appendChild(el('span', 'sub', r.key === 'day'
+        ? 'من 2 العصر لـ 8 بليل'
+        : 'من 8 بليل لـ 12 بالليل، وبعد كده مفيش مدير عمليات'));
+      col.appendChild(ob);
+    }
     row.appendChild(col);
     box.appendChild(row);
   });
