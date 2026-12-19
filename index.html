@@ -147,7 +147,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .trow.hit{box-shadow:inset 0 0 0 2px var(--ring); border-radius:12px; padding-inline:10px}
 .pname.sw{border-style:solid; border-color:var(--ring); box-shadow:0 0 0 1px var(--ring) inset}
 .cell.sw{outline:2px solid var(--ring); outline-offset:-5px}
-.badge{display:inline-block; font-size:.78rem; font-weight:700; padding:2px 9px; border-radius:999px; background:var(--ring); color:#fff; margin-inline-start:6px; white-space:nowrap}
+.badge{display:inline-block; margin:6px 0 4px; font-size:.78rem; font-weight:700; padding:2px 9px; border-radius:999px; background:var(--ring); color:#fff; margin-inline-start:6px; white-space:nowrap}
 .tag[data-state="pending"]{--c-bg:transparent; --c-ink:var(--muted); border:1px dashed var(--line)}
 .tag[data-state="agreed"]{--c-bg:var(--day-bg); --c-ink:var(--day-ink)}
 .swacts{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px}
@@ -371,7 +371,7 @@ function renderCard(){
   document.getElementById('label').textContent = s.label;
   document.getElementById('hours').textContent = s.hours;
   var bd = document.getElementById('swBadge');
-  if(ps.tag === 'sw'){ bd.hidden = false; bd.textContent = '↔ ' + (s.note || 'تبديل'); }
+  if(ps.tag === 'sw'){ bd.hidden = false; bd.textContent = '↔ تبديل مع ' + (ps.swWith || ''); }
   else { bd.hidden = true; bd.textContent = ''; }
   document.getElementById('note').textContent = s.note;
 }
@@ -605,7 +605,7 @@ function personState(p, t, baseOnly){
     var sw = swapFor(p.name, toISO(t));
     if(sw && i < 2 && sw.kind < 2){
       var s2 = STATES[sw.kind];
-      return {tag:'sw', st:{key:s2.key, label:s2.label, hours:s2.hours, note:'مبدّل مع ' + sw.other + ' — ' + (sw.kind ? 'شيفت ليل' : 'شيفت نهار')}};
+      return {tag:'sw', swWith:sw.other, st:{key:s2.key, label:s2.label, hours:s2.hours, note:'مبدّل مع ' + sw.other + ' — الشيفت الأصلي: ' + STATES[i].label}};
     }
   }
   return {tag:'', st:STATES[i]};
