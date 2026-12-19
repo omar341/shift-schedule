@@ -671,10 +671,11 @@ function showView(k){
 
 var editId = null;
 function fillSelects(){
-  ['lvWho', 'lvSub', 'swA', 'swB'].forEach(function(id, k){
+  var ph = {lvWho:'اختار الموظف', lvSub:'بدون بديل', swA:'اختار الموظف الأول', swB:'اختار الموظف التاني'};
+  ['lvWho', 'lvSub', 'swA', 'swB'].forEach(function(id){
     var s = document.getElementById(id);
     s.textContent = '';
-    s.appendChild(new Option(k ? 'بدون بديل' : 'اختار الموظف', ''));
+    s.appendChild(new Option(ph[id] || 'اختار', ''));
     GROUPS.forEach(function(g){
       var og = document.createElement('optgroup');
       og.label = 'وردية ' + g.name;
@@ -826,6 +827,11 @@ function renderSwapPreview(){
   var box = document.getElementById('swPreview');
   if(!box) return;
   var d = v('swDate'), a = v('swA'), b = v('swB');
+  if(!a || !b){
+    box.className = 'msg';
+    box.textContent = 'اختار الموظفين الاتنين عشان تشوف التبديل هيبقى إزاي.';
+    return;
+  }
   var err = checkSwap(d, a, b, editSwId);
   box.className = 'msg ' + (err ? 'err' : '');
   box.textContent = err || swapText({a:a, b:b, date:d});
