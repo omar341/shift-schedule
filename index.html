@@ -145,6 +145,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .cell.lv{opacity:.6}
 .cell.cv{outline:2px dashed currentColor; outline-offset:-5px}
 .trow.hit{box-shadow:inset 0 0 0 2px var(--ring); border-radius:12px; padding-inline:10px}
+.pname.sw{border-style:solid; border-color:var(--ring); box-shadow:0 0 0 1px var(--ring) inset}
+.cell.sw{outline:2px solid var(--ring); outline-offset:-5px}
+.badge{display:inline-block; font-size:.78rem; font-weight:700; padding:2px 9px; border-radius:999px; background:var(--ring); color:#fff; margin-inline-start:6px; white-space:nowrap}
+.tag[data-state="pending"]{--c-bg:transparent; --c-ink:var(--muted); border:1px dashed var(--line)}
+.tag[data-state="agreed"]{--c-bg:var(--day-bg); --c-ink:var(--day-ink)}
+.swacts{display:flex; gap:8px; flex-wrap:wrap; margin-top:6px}
 </style>
 </head>
 <body>
@@ -171,6 +177,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
     <div class="top"><span class="date" id="date"></span><span class="who" id="who"></span></div>
     <h2 id="label"></h2>
     <div class="hours" id="hours"></div>
+    <div id="swBadge" class="badge" hidden></div>
     <div class="note" id="note"></div>
   </section>
 
@@ -218,6 +225,23 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
       </div>
       <div id="holList"></div>
     </section>
+  </div>
+
+  <div id="v-swap" hidden>
+    <section class="team">
+      <h3>تسجيل تبديل شيفت</h3>
+      <div class="sub">اختار اليوم والموظفين. المقترح لوحده مبيغيّرش الجدول؛ أول ما تعتمده بيتغيّر على صفحة الجدول وبيظهر عليه علامة تبديل.</div>
+      <div class="frm">
+        <label>اليوم<input type="date" id="swDate"></label>
+        <label>الموظف الأول<select id="swA"></select></label>
+        <label>الموظف التاني<select id="swB"></select></label>
+        <label>ملاحظة (اختياري)<input type="text" id="swNote" placeholder="مثلاً: اتفاق شفهي"></label>
+        <div class="btns"><button type="button" class="pri" id="swSave">حفظ المقترح</button><button type="button" class="btn2" id="swCancel" hidden>إلغاء التعديل</button></div>
+        <div class="msg" id="swPreview"></div>
+        <div class="msg" id="swMsg" role="alert"></div>
+      </div>
+    </section>
+    <section class="team"><h3>التبديلات</h3><div class="sub" id="swShare"></div><div id="swList"></div></section>
   </div>
 
   <div id="v-trips" hidden>
@@ -345,6 +369,9 @@ function renderCard(){
   document.getElementById('who').textContent = groupMode ? 'وردية ' + person.g.name : (person.name === person.g.name ? person.name : person.name + ' (وردية ' + person.g.name + ')');
   document.getElementById('label').textContent = s.label;
   document.getElementById('hours').textContent = s.hours;
+  var bd = document.getElementById('swBadge');
+  if(s.tag === 'sw'){ bd.hidden = false; bd.textContent = '↔ ' + (s.st.note || 'تبديل'); }
+  else { bd.hidden = true; bd.textContent = ''; }
   document.getElementById('note').textContent = s.note;
 }
 
@@ -357,6 +384,13 @@ function renderTeam(){
   GROUPS.forEach(function(g){
     var i = idxFor(g.off, sel);
     rows[i === 0 ? 0 : i === 1 ? 1 : 2].list.push({g:g, finishing:i === 2});
+  });
+  agreedSwapsOn(toISO(sel)).forEach(function(S){
+    [[S.a, S.b], [S.b, S.a]].forEach(function(pair){
+      var k = swapBaseKind(pair[1], toISO(sel));
+      if(k > 1) return;
+      rows[k === 0 ? 0 : 1].list.push({sw:true, name:pair[0], other:pair[1]});
+    });
   });
   var box = document.getElementById('teamrows');
   box.textContent = '';
@@ -372,6 +406,30 @@ function renderTeam(){
     col.className = 'gcol';
     r.list.forEach(function(x){
       var blk = document.createElement('div');
+      if(x.sw){
+        var swHead = document.createElement('div');
+        swHead.className = 'ghead';
+        var swBadge = document.createElement('span');
+        swBadge.className = 'badge';
+        swBadge.textContent = '↔ تبديل';
+        swHead.appendChild(swBadge);
+        var swWho = document.createElement('span');
+        swWho.textContent = 'مبدّل مع ' + x.other;
+        swHead.appendChild(swWho);
+        blk.appendChild(swHead);
+        var swMem = document.createElement('div');
+        swMem.className = 'members';
+        var swBtn = document.createElement('button');
+        swBtn.type = 'button';
+        swBtn.className = 'pname sw';
+        swBtn.textContent = x.name + ' (مكان ' + x.other + ')';
+        var swP = byName(x.name);
+        swBtn.addEventListener('click', (function(pp){ return function(){ qEl.value = ''; person = pp; groupMode = false; render(); }; })(swP));
+        swMem.appendChild(swBtn);
+        blk.appendChild(swMem);
+        col.appendChild(blk);
+        return;
+      }
       var head = document.createElement('div');
       head.className = 'ghead';
       var dot = document.createElement('span');
@@ -400,6 +458,7 @@ function renderTeam(){
         b.type = 'button';
         b.className = 'pname';
         var ps = personState(p, sel, false);
+        if(ps.tag === 'sw') return;
         b.textContent = n + (ps.tag === 'lv' ? ' (إجازة)' : ps.tag === 'cv' ? ' (بديل)' : '');
         if(ps.tag) b.className += ' ' + ps.tag;
         if(!groupMode && p === person) b.setAttribute('aria-current', 'true');
@@ -434,9 +493,10 @@ function renderCal(){
   for(var d = 1; d <= daysIn; d++){
     var t = Date.UTC(viewY, viewM, d);
     var st = stateFor(t);
+    var psC = groupMode ? {tag:''} : personState(person, t, false);
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = 'cell' + (t === todayT ? ' today' : '') + (groupMode ? '' : ' ' + personState(person, t, false).tag);
+    b.className = 'cell' + (t === todayT ? ' today' : '') + (psC.tag ? ' ' + psC.tag : '');
     b.setAttribute('data-state', st.key);
     b.setAttribute('aria-pressed', t === sel ? 'true' : 'false');
     b.setAttribute('aria-label', dayFmt.format(t) + '، ' + st.label);
@@ -447,6 +507,16 @@ function renderCal(){
     ico.className = 'ico';
     ico.textContent = st.label.replace('شيفت ', '');
     b.appendChild(ico);
+    if(psC.tag === 'sw'){
+      var swMark = document.createElement('span');
+      swMark.className = 'badge';
+      swMark.textContent = '↔';
+      swMark.style.position = 'absolute';
+      swMark.style.insetInlineStart = '6px';
+      swMark.style.bottom = '4px';
+      swMark.style.marginInlineStart = '0';
+      b.appendChild(swMark);
+    }
     b.addEventListener('click', (function(tt){ return function(){ select(tt); }; })(t));
     grid.appendChild(b);
   }
@@ -454,6 +524,7 @@ function renderCal(){
 
 function render(){
   input.value = toISO(sel);
+  renderSwaps();
   renderChips();
   renderGroups();
   renderCard();
@@ -496,13 +567,15 @@ document.getElementById('mnext').addEventListener('click', function(){ moveMonth
 
 // ---- logic (pure)
 var STORE = 'airport2.shifts.v1';
-var data = {leaves:[], holidays:null, holT:0, trip:{who:'', out:[], ret:[]}};
+var data = {leaves:[], swaps:[], holidays:null, holT:0, trip:{who:'', out:[], ret:[]}};
 var tombs = {};
+var swTombs = {};
 var DEF_HOL = ['2026-01-07','2026-01-29','2026-03-19','2026-03-20','2026-03-22','2026-03-23','2026-04-12','2026-04-13','2026-04-25','2026-05-01','2026-05-26','2026-05-27','2026-05-28','2026-06-18','2026-07-02','2026-07-23','2026-08-27','2026-10-08',
   '2027-01-07','2027-01-28','2027-03-09','2027-03-10','2027-03-11','2027-04-25','2027-05-01','2027-05-02','2027-05-03','2027-05-15','2027-05-16','2027-05-17','2027-05-18','2027-05-19','2027-06-06','2027-07-01','2027-07-23','2027-10-07'];
 function normLeave(L){ if(!L.start){ L.start = L.date; } if(!L.end){ L.end = L.start; } L.id = String(L.id); return L; }
-function loadData(){ try{ var s = JSON.parse(localStorage.getItem(STORE) || 'null'); if(s){ data.leaves = (s.leaves || []).map(normLeave); data.trip = s.trip || data.trip; data.holidays = s.holidays || null; data.holT = s.holT || 0; tombs = s.tombs || {}; } }catch(e){} }
-function saveData(){ try{ localStorage.setItem(STORE, JSON.stringify({leaves:data.leaves, trip:data.trip, holidays:data.holidays, holT:data.holT || 0, tombs:tombs})); }catch(e){} }
+function normSwap(S){ S.id = String(S.id); if(!S.status) S.status = 'pending'; if(S.note == null) S.note = ''; return S; }
+function loadData(){ try{ var s = JSON.parse(localStorage.getItem(STORE) || 'null'); if(s){ data.leaves = (s.leaves || []).map(normLeave); data.swaps = (s.swaps || []).map(normSwap); data.trip = s.trip || data.trip; data.holidays = s.holidays || null; data.holT = s.holT || 0; tombs = s.tombs || {}; swTombs = s.swTombs || {}; } }catch(e){} }
+function saveData(){ try{ localStorage.setItem(STORE, JSON.stringify({leaves:data.leaves, swaps:data.swaps, trip:data.trip, holidays:data.holidays, holT:data.holT || 0, tombs:tombs, swTombs:swTombs})); }catch(e){} }
 function holList(){ return (data.holidays || DEF_HOL).slice().sort(); }
 function countLeaveDays(a, b){
   if(!a || !b || b < a) return 0;
@@ -527,6 +600,11 @@ function personState(p, t, baseOnly){
         var j = idxFor(byName(L[k].who).g.off, t);
         if(j < 2) return {tag:'cv', st:{key:STATES[j].key, label:STATES[j].label, hours:STATES[j].hours, note:'بديل عن ' + L[k].who}};
       }
+    }
+    var sw = swapFor(p.name, toISO(t));
+    if(sw && i < 2 && sw.kind < 2){
+      var s2 = STATES[sw.kind];
+      return {tag:'sw', st:{key:s2.key, label:s2.label, hours:s2.hours, note:'مبدّل مع ' + sw.other + ' — ' + (sw.kind ? 'شيفت ليل' : 'شيفت نهار')}};
     }
   }
   return {tag:'', st:STATES[i]};
@@ -563,13 +641,18 @@ function dutyOn(t, kind){
   leavesOn(t).forEach(function(L){
     if(byName(L.who).g === g){ names = names.filter(function(n){ return n !== L.who; }); if(L.sub) subs.push(L.sub + ' (بديل عن ' + L.who + ')'); }
   });
+  agreedSwapsOn(toISO(t)).forEach(function(S){
+    var ka = swapBaseKind(S.a, toISO(t)), kb = swapBaseKind(S.b, toISO(t));
+    if(ka === kind && kb !== kind){ names = names.filter(function(n){ return n !== S.a; }); names.push(S.b + ' (مبدّل عن ' + S.a + ')'); }
+    if(kb === kind && ka !== kind){ names = names.filter(function(n){ return n !== S.b; }); names.push(S.a + ' (مبدّل عن ' + S.b + ')'); }
+  });
   return {g:g, names:names.concat(subs)};
 }
 
 // ---- ui
 function el(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt != null) e.textContent = txt; return e; }
 function v(id){ return document.getElementById(id).value; }
-var TABS = [['sched', 'الجدول'], ['leaves', 'الإجازات'], ['trips', 'تحليل الرحلات']];
+var TABS = [['sched', 'الجدول'], ['leaves', 'الإجازات'], ['swap', 'التبديل'], ['trips', 'تحليل الرحلات']];
 function showView(k){
   TABS.forEach(function(x){ document.getElementById('v-' + x[0]).hidden = x[0] !== k; });
   var box = document.getElementById('tabs');
@@ -582,11 +665,12 @@ function showView(k){
     box.appendChild(b);
   });
   if(k === 'leaves'){ if(!v('lvStart')) document.getElementById('lvStart').value = toISO(sel); if(!v('lvEnd')) document.getElementById('lvEnd').value = toISO(sel); updDays(); }
+  if(k === 'swap'){ if(!v('swDate')) document.getElementById('swDate').value = toISO(sel); renderSwapPreview(); renderSwaps(); }
 }
 
 var editId = null;
 function fillSelects(){
-  ['lvWho', 'lvSub'].forEach(function(id, k){
+  ['lvWho', 'lvSub', 'swA', 'swB'].forEach(function(id, k){
     var s = document.getElementById(id);
     s.textContent = '';
     s.appendChild(new Option(k ? 'بدون بديل' : 'اختار الموظف', ''));
@@ -705,10 +789,142 @@ function setHolidays(arr){
   syncFlush();
   renderHolidays(); updDays(); renderLeaves();
 }
+// ---- shift swaps
+var editSwId = null;
+function swapBaseKind(name, d){
+  var p = byName(name);
+  return p ? idxFor(p.g.off, parse(d)) : 3;
+}
+function agreedSwapsOn(d){
+  return data.swaps.filter(function(s){ return s.date === d && s.status === 'agreed'; });
+}
+function swapFor(name, d){
+  var s = agreedSwapsOn(d).filter(function(x){ return x.a === name || x.b === name; })[0];
+  if(!s) return null;
+  return {swap:s, other:(s.a === name ? s.b : s.a), kind:swapBaseKind(s.a === name ? s.b : s.a, d)};
+}
+function swapText(S){
+  var ka = swapBaseKind(S.a, S.date), kb = swapBaseKind(S.b, S.date);
+  if(ka > 1 || kb > 1) return '';
+  return S.a + ' ياخد شيفت ' + (kb ? 'ليل' : 'نهار') + ' مكان ' + S.b + '، و' + S.b + ' ياخد شيفت ' + (ka ? 'ليل' : 'نهار') + ' مكان ' + S.a;
+}
+function checkSwap(d, a, b, id){
+  if(!d || !a || !b) return 'اختار اليوم والموظفين الاتنين.';
+  if(a === b) return 'اختار موظفين مختلفين.';
+  var ka = swapBaseKind(a, d), kb = swapBaseKind(b, d);
+  if(ka > 1) return a + ' في راحة اليوم ده، مفيش شيفت يتبدل.';
+  if(kb > 1) return b + ' في راحة اليوم ده، مفيش شيفت يتبدل.';
+  if(ka === kb) return 'الاتنين على نفس الشيفت (' + (ka ? 'ليل' : 'نهار') + ') اليوم ده، مفيش حاجة تتبدل.';
+  var lv = leavesOn(parse(d));
+  if(lv.some(function(L){ return L.who === a || L.who === b; })) return 'في إجازة مسجلة على اليوم ده لواحد منهم، راجع الإجازات الأول.';
+  var dup = data.swaps.filter(function(x){ return x.id !== id && x.date === d && (x.a === a || x.b === a || x.a === b || x.b === b); })[0];
+  if(dup) return 'في تبديل تاني مسجل على اليوم ده لواحد منهم.';
+  return '';
+}
+function renderSwapPreview(){
+  var box = document.getElementById('swPreview');
+  if(!box) return;
+  var d = v('swDate'), a = v('swA'), b = v('swB');
+  var err = checkSwap(d, a, b, editSwId);
+  box.className = 'msg ' + (err ? 'err' : '');
+  box.textContent = err || swapText({a:a, b:b, date:d});
+}
+function endSwEdit(){
+  editSwId = null;
+  var sv = document.getElementById('swSave');
+  if(sv) sv.textContent = 'حفظ المقترح';
+  var cn = document.getElementById('swCancel');
+  if(cn) cn.hidden = true;
+  var nt = document.getElementById('swNote');
+  if(nt) nt.value = '';
+}
+function startSwEdit(S){
+  editSwId = S.id;
+  document.getElementById('swDate').value = S.date;
+  document.getElementById('swA').value = S.a;
+  document.getElementById('swB').value = S.b;
+  document.getElementById('swNote').value = S.note || '';
+  document.getElementById('swSave').textContent = 'حفظ التعديل';
+  document.getElementById('swCancel').hidden = false;
+  renderSwapPreview();
+  setMsg('swMsg', '', '');
+  window.scrollTo(0, 0);
+}
+function saveSwap(){
+  var d = v('swDate'), a = v('swA'), b = v('swB'), note = v('swNote');
+  var err = checkSwap(d, a, b, editSwId);
+  if(err){ setMsg('swMsg', 'err', err); return; }
+  var S;
+  if(editSwId){
+    S = data.swaps.filter(function(x){ return x.id === editSwId; })[0];
+    if(!S){ S = {id:editSwId, status:'pending'}; data.swaps.push(S); }
+  }else{
+    S = {id:String(Date.now()) + Math.floor(Math.random() * 1000), status:'pending'};
+    data.swaps.push(S);
+  }
+  S.date = d; S.a = a; S.b = b; S.note = note || ''; S.t = Date.now();
+  saveData(); syncFlush();
+  endSwEdit();
+  renderSwaps(); render();
+  setMsg('swMsg', 'ok', 'المقترح اتحفظ. لسه مأثرش على الجدول — دوس «اعتماد» عشان يتطبق.');
+}
+function setSwapStatus(id, status){
+  var S = data.swaps.filter(function(x){ return x.id === id; })[0];
+  if(!S) return;
+  S.status = status; S.t = Date.now();
+  saveData(); syncFlush();
+  renderSwaps(); render();
+  setMsg('swMsg', 'ok', status === 'agreed' ? 'التبديل اتعتمد، والجدول اتغيّر.' : 'التبديل رجع مقترح، والجدول رجع زي الأصل.');
+}
+function deleteSwap(id){
+  swTombs[id] = {del:1, t:Date.now()};
+  data.swaps = data.swaps.filter(function(x){ return x.id !== id; });
+  if(editSwId === id) endSwEdit();
+  saveData(); syncFlush();
+  renderSwaps(); render();
+  setMsg('swMsg', 'ok', 'التبديل اتلغى.');
+}
+function renderSwaps(){
+  var box = document.getElementById('swList');
+  if(!box) return;
+  box.textContent = '';
+  if(!data.swaps.length){ box.appendChild(el('div', 'sub', 'مفيش تبديلات مسجلة.')); return; }
+  data.swaps.slice().sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }).forEach(function(S){
+    var r = el('div', 'trow swrow');
+    var tx = el('div', 'gcol');
+    tx.appendChild(el('strong', null, S.a + ' ↔ ' + S.b + ' — ' + fullFmt.format(parse(S.date))));
+    tx.appendChild(el('span', 'sub', swapText(S) || 'اليوم ده مفيش تبديل ممكن، راجع اليوم أو الموظفين.'));
+    if(S.note) tx.appendChild(el('span', 'sub', 'ملاحظة: ' + S.note));
+    var acts = el('div', 'swacts');
+    if(S.status === 'agreed'){
+      var b1 = el('button', 'btn2', 'إرجاع لمقترح'); b1.type = 'button';
+      b1.addEventListener('click', function(){ setSwapStatus(S.id, 'pending'); });
+      acts.appendChild(b1);
+    }else{
+      var b2 = el('button', 'pri', 'اعتماد'); b2.type = 'button';
+      b2.addEventListener('click', function(){ setSwapStatus(S.id, 'agreed'); });
+      acts.appendChild(b2);
+    }
+    var b3 = el('button', 'btn2', 'تعديل'); b3.type = 'button';
+    b3.addEventListener('click', function(){ startSwEdit(S); });
+    acts.appendChild(b3);
+    var b4 = el('button', 'btn2', 'حذف'); b4.type = 'button';
+    b4.addEventListener('click', function(){ deleteSwap(S.id); });
+    acts.appendChild(b4);
+    tx.appendChild(acts);
+    r.appendChild(tx);
+    var tag = el('span', 'tag', S.status === 'agreed' ? 'متفق عليه' : 'مقترح');
+    tag.setAttribute('data-state', S.status);
+    r.appendChild(tag);
+    box.appendChild(r);
+  });
+}
+
 // ---- shared storage: free Supabase project over its REST API, offline-first
 var SUPA_URL = 'https://dqjqlhwjrhqimaluildp.supabase.co';
 var SUPA_KEY = 'sb_publishable_0-tjeOL0f_krqg3l6GzqFQ_HXAOhnvN';
 var srvMap = {};
+var srvSwaps = {};
 var srvHolT = 0;
 var sync = {busy:false, online:false, lastOk:0, timer:null};
 
@@ -719,6 +935,9 @@ function sHeaders(extra){
 }
 function rowOf(L){
   return {id:L.id, who:L.who || '', start_date:L.start, end_date:L.end, sub:L.sub || '', days:L.days || 0, deleted:false, updated_at:L.t || Date.now()};
+}
+function swRowOf(S){
+  return {id:S.id, date:S.date, a:S.a, b:S.b, status:S.status || 'pending', note:S.note || '', deleted:false, updated_at:S.t || Date.now()};
 }
 function fromRow(r){
   return normLeave({id:r.id, who:r.who, start:r.start_date, end:r.end_date, sub:r.sub, days:r.days, t:r.updated_at || 0});
@@ -732,8 +951,8 @@ function syncMsg(){
 }
 function sigOf(L){ return [L.who, L.start, L.end, L.sub || ''].join('|'); }
 
-function mergeServer(rows, cfg){
-  var changed = false;
+function mergeServer(rows, swRows, cfg){
+  var changed = false, changedSw = false;
   srvMap = {};
   (rows || []).forEach(function(r){ srvMap[r.id] = r; });
   var byId = {};
@@ -753,6 +972,28 @@ function mergeServer(rows, cfg){
       changed = true;
     }
   });
+  srvSwaps = {};
+  (swRows || []).forEach(function(r){ srvSwaps[r.id] = r; });
+  var bySw = {};
+  data.swaps.forEach(function(S){ bySw[S.id] = S; });
+  (swRows || []).forEach(function(r){
+    var mine = bySw[r.id];
+    if(r.deleted){
+      if(!swTombs[r.id] || (r.updated_at || 0) > (swTombs[r.id].t || 0)) swTombs[r.id] = {del:1, t:r.updated_at || 0};
+      if(mine){ data.swaps = data.swaps.filter(function(x){ return x.id !== r.id; }); changedSw = true; }
+      return;
+    }
+    if(swTombs[r.id] && (r.updated_at || 0) <= (swTombs[r.id].t || 0)) return;
+    if(!mine){
+      data.swaps.push(normSwap({id:r.id, date:r.date, a:r.a, b:r.b, status:r.status, note:r.note, t:r.updated_at || 0}));
+      changedSw = true;
+      return;
+    }
+    if((r.updated_at || 0) > (mine.t || 0)){
+      mine.date = r.date; mine.a = r.a; mine.b = r.b; mine.status = r.status || 'pending';
+      mine.note = r.note || ''; mine.t = r.updated_at || 0; changedSw = true;
+    }
+  });
   if(cfg && cfg.dates && (cfg.updated_at || 0) > (data.holT || 0)){
     data.holidays = cfg.dates.slice(); data.holT = cfg.updated_at || 0; changed = true;
   }
@@ -764,16 +1005,17 @@ function mergeServer(rows, cfg){
     seen[k] = 1; keep.push(L);
   });
   data.leaves = keep;
-  if(changed){ saveData(); renderLeaves(); renderHolidays(); updDays(); render(); }
+  if(changed || changedSw){ saveData(); renderLeaves(); renderHolidays(); renderSwaps(); updDays(); render(); }
 }
 
 function syncPull(){
   return Promise.all([
     fetch(SUPA_URL + '/rest/v1/leaves?select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); }),
-    fetch(SUPA_URL + '/rest/v1/config?id=eq.holidays&select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
+    fetch(SUPA_URL + '/rest/v1/config?id=eq.holidays&select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); }),
+    fetch(SUPA_URL + '/rest/v1/swaps?select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
   ]).then(function(res){
     sync.online = true; sync.lastOk = Date.now();
-    mergeServer(res[0], res[1] && res[1][0]);
+    mergeServer(res[0], res[2], res[1] && res[1][0]);
     syncMsg();
   }).catch(function(){
     sync.online = false; syncMsg();
@@ -792,7 +1034,25 @@ function syncFlush(){
       rows.push({id:id, who:'', start_date:null, end_date:null, sub:'', days:0, deleted:true, updated_at:tombs[id].t || 0});
     }
   });
+  var swRows = [];
+  data.swaps.forEach(function(S){
+    var s = srvSwaps[S.id];
+    if(!s || s.deleted || (S.t || 0) > (s.updated_at || 0)) swRows.push(swRowOf(S));
+  });
+  Object.keys(swTombs).forEach(function(id){
+    var s = srvSwaps[id];
+    if(!s || (s.updated_at || 0) < (swTombs[id].t || 0)){
+      swRows.push({id:id, date:null, a:'', b:'', status:'pending', note:'', deleted:true, updated_at:swTombs[id].t || 0});
+    }
+  });
   var jobs = [];
+  if(swRows.length){
+    jobs.push(fetch(SUPA_URL + '/rest/v1/swaps', {
+      method:'POST', cache:'no-store',
+      headers:sHeaders({'Content-Type':'application/json', 'Prefer':'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify(swRows)
+    }).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); }));
+  }
   if(rows.length){
     jobs.push(fetch(SUPA_URL + '/rest/v1/leaves', {
       method:'POST', cache:'no-store',
@@ -1104,6 +1364,9 @@ function cairoBlock(e){
 }
 function when(d, h){ return dayFmt.format(parse(d)) + ' الساعة ' + h; }
 
+document.getElementById('swSave').addEventListener('click', saveSwap);
+document.getElementById('swCancel').addEventListener('click', function(){ endSwEdit(); renderSwapPreview(); setMsg('swMsg', '', ''); });
+['swDate', 'swA', 'swB'].forEach(function(id){ document.getElementById(id).addEventListener('change', renderSwapPreview); });
 document.getElementById('lvSave').addEventListener('click', saveLeave);
 document.getElementById('lvCancel').addEventListener('click', endEdit);
 document.getElementById('lvStart').addEventListener('change', function(){ var e = document.getElementById('lvEnd'); if(!e.value || e.value < this.value) e.value = this.value; updDays(); });
