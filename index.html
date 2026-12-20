@@ -159,6 +159,19 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .opsblk .opslab{color:var(--muted); opacity:1}
 .card[data-state="off"] .opsline .opslab, .card[data-state="off"] .opsline .sub{opacity:1}
 .tag[data-state="ops"]{--c-bg:transparent; --c-ink:currentColor; border:1px solid currentColor}
+/* ---- طلبات الفريق + كود الاعتماد */
+.reqrow{display:flex; align-items:flex-start; gap:8px; padding:12px 0; flex-wrap:wrap}
+.reqrow + .reqrow{border-top:1px solid var(--line)}
+.reqrow .gcol{flex:1 1 190px}
+.reqrow .pri, .reqrow .btn2{flex:none}
+.codeback{position:fixed; inset:0; background:rgba(6,12,18,.55); display:flex; align-items:center; justify-content:center; padding:18px; z-index:50}
+.codepane{width:100%; max-width:340px; background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:18px}
+.codepane h3{margin:0 0 6px; font-size:1.05rem; font-weight:800}
+.codepane input{width:100%; box-sizing:border-box; padding:12px 14px; font-size:1.05rem; border:1px solid var(--line); border-radius:14px; background:var(--bg); letter-spacing:.18em; text-align:center}
+.codepane .btns{display:flex; gap:8px; margin-top:12px}
+.codepane .btns button{flex:1}
+.footlnk{margin-top:18px; text-align:center; font-size:.9rem; color:var(--muted)}
+.footlnk a{color:var(--ring); font-weight:600}
 </style>
 </head>
 <body>
@@ -167,6 +180,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
   <div class="chips" id="tabs" style="margin:0 0 12px"></div>
 
   <div id="v-sched">
+
+  <section class="team" id="reqBox" hidden>
+    <h3>طلبات مستنية موافقتك</h3>
+    <div id="reqList"></div>
+    <div class="msg" id="reqMsg" role="alert"></div>
+  </section>
 
   <div class="search">
     <input type="search" id="q" placeholder="ابحث باسم أي حد" aria-label="ابحث باسم أي حد" autocomplete="off">
@@ -263,37 +282,23 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
     </section>
     <div id="trRes"></div>
   </div>
+  <div class="footlnk"><a href="request.html">صفحة طلبات الفريق ↗</a></div>
 </main>
 
+<div class="codeback" id="codeWrap" hidden>
+  <div class="codepane" role="dialog" aria-modal="true" aria-labelledby="codeTitle">
+    <h3 id="codeTitle">كود الاعتماد</h3>
+    <div class="sub" style="margin-bottom:10px">اكتب الكود عشان تعتمد أو ترفض الطلب.</div>
+    <input id="codeInput" type="password" inputmode="numeric" autocomplete="off" placeholder="الكود" aria-label="كود الاعتماد">
+    <div class="msg err" id="codeMsg" role="alert"></div>
+    <div class="btns"><button type="button" class="pri" id="codeOk">تأكيد</button><button type="button" class="btn2" id="codeCancel">إلغاء</button></div>
+  </div>
+</div>
+
+<script src="shared.js"></script>
 <script>
-// Wed 14 Oct 2026: وردية عمر on day shift, وردية أشرف on night shift.
-// Each group follows the same 4-day cycle (day, night, off, off), staggered by one day.
-var ANCHOR = Date.UTC(2026, 9, 14);
-var DAY = 86400000;
-var GROUPS = [
-  {name:'عمر',   off:0, dot:'#e8b923', officer:'حسن', members:['عمر','ميلاد','حسام','فوزي','عبدالحميد','سليم','ريان']},
-  {name:'أشرف',  off:3, dot:'#3b82f6', officer:'حازم', members:['أشرف','عبدالمنعم','يوسف','شرارة','عبدالرحمن عصام','عبدالله']},
-  {name:'كريم',  off:1, dot:'#22a559', officer:'أيمن جابر', members:['كريم','كيرولس','فادي','فارس','مازن']},
-  {name:'هاني',  off:2, dot:'#8b5cf6', officer:'فؤاد', members:['هاني','جميل','أدهم','جيوشي','مراد','كيرولس عاطف']}
-];
-var STATES = [
-  {key:'day',   label:'شيفت نهار', hours:'من 8 الصبح لـ 8 بليل',          note:'وبكرة شيفت ليل'},
-  {key:'night', label:'شيفت ليل',  hours:'من 8 بليل لـ 8 الصبح تاني يوم', note:'وبعد الشيفت يومين إجازة'},
-  {key:'off',   label:'إجازة',     hours:'شيفت الليل بيخلص 8 الصبح',      note:'وبعدها إجازة، وبكرة إجازة كمان'},
-  {key:'off',   label:'إجازة',     hours:'إجازة كاملة',                    note:'وبكرة شيفت نهار'}
-];
-var PEOPLE = [];
-GROUPS.forEach(function(g){ g.members.forEach(function(n){ PEOPLE.push({name:n, g:g}); }); });
-
-// مدير العمليات المتواجد: ثروت وأحمد علاء، يوم ويوم. السبت 19 ديسمبر 2026 = ثروت.
-var OPS = ['ثروت', 'أحمد علاء'];
-var OPS_ANCHOR = Date.UTC(2026, 11, 19);
-var OPS_HOURS = 'من 2 العصر لـ 12 بالليل';
-function opsFor(t){ var n = Math.round((t - OPS_ANCHOR) / DAY); return OPS[((n % 2) + 2) % 2]; }
-
-var fullFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
-var monthFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {month:'long', year:'numeric', timeZone:'UTC'});
-var dayFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {day:'numeric', month:'long', timeZone:'UTC'});
+// الورديات والأسماء وقواعد الدورة بقت في shared.js (مشتركة مع صفحة الطلبات).
+// لو عايز تضيف حد أو تعدّل وردية، عدّلها هناك مرة واحدة.
 
 var input = document.getElementById('d');
 var qEl = document.getElementById('q');
@@ -301,9 +306,6 @@ var sel, viewY, viewM, todayT;
 var person = PEOPLE[0];
 var groupMode = false;
 
-function parse(v){ var p = v.split('-').map(Number); return Date.UTC(p[0], p[1]-1, p[2]); }
-function toISO(t){ return new Date(t).toISOString().slice(0,10); }
-function idxFor(off, t){ var n = Math.round((t - ANCHOR) / DAY); return (((n - off) % 4) + 4) % 4; }
 function stateFor(t){ return personState(person, t, groupMode).st; }
 function norm(s){
   return s.trim().toLowerCase()
@@ -608,25 +610,13 @@ var STORE = 'airport2.shifts.v1';
 var data = {leaves:[], swaps:[], holidays:null, holT:0, trip:{who:'', out:[], ret:[]}};
 var tombs = {};
 var swTombs = {};
-var DEF_HOL = ['2026-01-07','2026-01-29','2026-03-19','2026-03-20','2026-03-22','2026-03-23','2026-04-12','2026-04-13','2026-04-25','2026-05-01','2026-05-26','2026-05-27','2026-05-28','2026-06-18','2026-07-02','2026-07-23','2026-08-27','2026-10-08',
-  '2027-01-07','2027-01-28','2027-03-09','2027-03-10','2027-03-11','2027-04-25','2027-05-01','2027-05-02','2027-05-03','2027-05-15','2027-05-16','2027-05-17','2027-05-18','2027-05-19','2027-06-06','2027-07-01','2027-07-23','2027-10-07'];
+// DEF_HOL (الأيام الرسمية) في shared.js
 function normLeave(L){ if(!L.start){ L.start = L.date; } if(!L.end){ L.end = L.start; } L.id = String(L.id); return L; }
 function normSwap(S){ S.id = String(S.id); if(!S.status) S.status = 'pending'; if(S.note == null) S.note = ''; return S; }
 function loadData(){ try{ var s = JSON.parse(localStorage.getItem(STORE) || 'null'); if(s){ data.leaves = (s.leaves || []).map(normLeave); data.swaps = (s.swaps || []).map(normSwap); data.trip = s.trip || data.trip; data.holidays = s.holidays || null; data.holT = s.holT || 0; tombs = s.tombs || {}; swTombs = s.swTombs || {}; } }catch(e){} }
 function saveData(){ try{ localStorage.setItem(STORE, JSON.stringify({leaves:data.leaves, swaps:data.swaps, trip:data.trip, holidays:data.holidays, holT:data.holT || 0, tombs:tombs, swTombs:swTombs})); }catch(e){} }
 function holList(){ return (data.holidays || DEF_HOL).slice().sort(); }
-function countLeaveDays(a, b){
-  if(!a || !b || b < a) return 0;
-  var hs = {}, n = 0, t, e = parse(b);
-  holList().forEach(function(d){ hs[d] = 1; });
-  for(t = parse(a); t <= e; t += DAY){
-    var w = new Date(t).getUTCDay();
-    if(w === 5 || w === 6 || hs[toISO(t)]) continue;
-    n++;
-  }
-  return n;
-}
-function byName(n){ return PEOPLE.filter(function(p){ return p.name === n; })[0]; }
+function countLeaveDays(a, b){ return countDaysBetween(a, b, holList()); }
 function leavesOn(t){ var d = toISO(t); return data.leaves.filter(function(L){ return L.start <= d && d <= L.end; }); }
 function personState(p, t, baseOnly){
   var i = idxFor(p.g.off, t);
@@ -946,7 +936,7 @@ function renderSwaps(){
       acts.appendChild(b1);
     }else{
       var b2 = el('button', 'pri', 'اعتماد'); b2.type = 'button';
-      b2.addEventListener('click', function(){ setSwapStatus(S.id, 'agreed'); });
+      b2.addEventListener('click', function(){ withCode(function(){ setSwapStatus(S.id, 'agreed'); }); });
       acts.appendChild(b2);
     }
     var b3 = el('button', 'btn2', 'تعديل'); b3.type = 'button';
@@ -964,19 +954,134 @@ function renderSwaps(){
   });
 }
 
+// ---- طلبات الفريق: بتتكتب من صفحة request.html، والاعتماد هنا بس
+var APPROVE_CODE = '7731';              // ← كود الاعتماد. غيّره من هنا وبس.
+var CODE_KEY = 'airport2.approve.v1';
+var reqs = [];
+var reqMsgT = 0;
+
+function unlocked(){ try{ return sessionStorage.getItem(CODE_KEY) === '1'; }catch(e){ return false; } }
+var codeCb = null;
+function withCode(fn){
+  if(unlocked()){ fn(); return; }
+  codeCb = fn;
+  document.getElementById('codeWrap').hidden = false;
+  document.getElementById('codeInput').value = '';
+  document.getElementById('codeMsg').textContent = '';
+  setTimeout(function(){ document.getElementById('codeInput').focus(); }, 60);
+}
+function closeCode(){ document.getElementById('codeWrap').hidden = true; codeCb = null; }
+function submitCode(){
+  var val = document.getElementById('codeInput').value.trim();
+  if(val !== APPROVE_CODE){ document.getElementById('codeMsg').textContent = 'الكود غلط، جرب تاني.'; return; }
+  try{ sessionStorage.setItem(CODE_KEY, '1'); }catch(e){}
+  var cb = codeCb; closeCode(); if(cb) cb();
+}
+document.getElementById('codeOk').addEventListener('click', submitCode);
+document.getElementById('codeCancel').addEventListener('click', closeCode);
+document.getElementById('codeInput').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); submitCode(); } });
+document.getElementById('codeWrap').addEventListener('click', function(e){ if(e.target === this) closeCode(); });
+
+function sentWhen(ts){
+  if(!ts) return '';
+  try{ return new Date(+ts).toLocaleString('ar-EG', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}); }catch(e){ return ''; }
+}
+function setReqMsg(txt, cls){
+  var m = document.getElementById('reqMsg');
+  if(!m) return;
+  m.className = 'msg ' + (cls || '');
+  m.textContent = txt || '';
+}
+function reqTitle(R){
+  if(R.kind === 'leave') return R.who + ' — إجازة ' + (R.d1 === R.d2 ? dayFmt.format(parse(R.d1)) : 'من ' + dayFmt.format(parse(R.d1)) + ' إلى ' + dayFmt.format(parse(R.d2)));
+  return R.who + ' — تبديل يوم ' + dayFmt.format(parse(R.d1)) + ' مع ' + (R.other || '—');
+}
+function reqSub(R){
+  if(R.kind === 'leave') return R.other ? 'البديل: ' + R.other : 'من غير بديل';
+  return swapText({a:R.who, b:R.other, date:R.d1}) || 'التبديل مش ممكن على اليوم ده';
+}
+function renderReqs(){
+  var box = document.getElementById('reqBox'), list = document.getElementById('reqList');
+  if(!box || !list) return;
+  list.textContent = '';
+  if(!reqs.length){ box.hidden = true; return; }
+  box.hidden = false;
+  box.querySelector('h3').textContent = 'طلبات مستنية موافقتك (' + reqs.length + ')';
+  reqs.slice().sort(function(a, b){ return (a.created_at || 0) - (b.created_at || 0); }).forEach(function(R){
+    var row = el('div', 'reqrow');
+    var tx = el('div', 'gcol');
+    tx.style.gap = '2px';
+    tx.appendChild(el('strong', null, reqTitle(R)));
+    tx.appendChild(el('span', 'sub', reqSub(R)));
+    if(R.note) tx.appendChild(el('span', 'sub', 'ملاحظة: ' + R.note));
+    tx.appendChild(el('span', 'sub', 'اتقدم ' + sentWhen(R.created_at)));
+    row.appendChild(tx);
+    var ok = el('button', 'pri', 'اعتماد'); ok.type = 'button';
+    ok.addEventListener('click', function(){ withCode(function(){ approveReq(R); }); });
+    var no = el('button', 'btn2', 'رفض'); no.type = 'button';
+    no.addEventListener('click', function(){ withCode(function(){ rejectReq(R); }); });
+    row.appendChild(ok); row.appendChild(no);
+    list.appendChild(row);
+  });
+}
+function markReq(R, status){
+  return fetch(SUPA_URL + '/rest/v1/requests?id=eq.' + encodeURIComponent(R.id), {
+    method:'PATCH', cache:'no-store',
+    headers:sHeaders({'Content-Type':'application/json', 'Prefer':'return=minimal'}),
+    body:JSON.stringify({status:status, decided_at:Date.now(), updated_at:Date.now()})
+  }).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); });
+}
+function dropReq(R){
+  reqs = reqs.filter(function(x){ return x.id !== R.id; });
+  renderReqs();
+}
+function approveReq(R){
+  if(R._busy) return;
+  var err = R.kind === 'leave'
+    ? checkLeave(R.d1, R.d2, R.who, R.other || '', null)
+    : checkSwap(R.d1, R.who, R.other, null);
+  if(err){ setReqMsg('مقدرتش أعتمد الطلب: ' + err, 'err'); return; }
+  R._busy = true;
+  var newId = String(Date.now()) + Math.floor(Math.random() * 1000);
+  var job;
+  if(R.kind === 'leave'){
+    var L = {id:newId, start:R.d1, end:R.d2, who:R.who, sub:R.other || '', days:countLeaveDays(R.d1, R.d2)};
+    data.leaves.push(L);
+    job = persistLeave(L);
+  }else{
+    var S = {id:newId, date:R.d1, a:R.who, b:R.other, status:'agreed', note:'طلب من ' + R.who + (R.note ? ' — ' + R.note : ''), t:Date.now()};
+    data.swaps.push(S);
+    saveData();
+    job = syncFlush();
+  }
+  markReq(R, 'approved').then(function(){
+    dropReq(R);
+    setReqMsg(R.kind === 'leave' ? 'الطلب اتعمد والإجازة اتضافت للجدول.' : 'الطلب اتعمد والجدول اتغيّر.', 'ok');
+  }).catch(function(){
+    R._busy = false;
+    setReqMsg('الجدول اتغيّر محليًا، بس مقدرتش أعلّم الطلب كمقبول على السيرفر. جرّب تحديث الصفحة.', 'err');
+  });
+  renderLeaves(); renderSwaps(); render();
+}
+function rejectReq(R){
+  if(R._busy) return;
+  R._busy = true;
+  markReq(R, 'rejected').then(function(){
+    dropReq(R);
+    setReqMsg('الطلب اترفض، والجدول زي ما هو.', 'ok');
+  }).catch(function(){
+    R._busy = false;
+    setReqMsg('مقدرتش أرفض الطلب على السيرفر. جرّب تاني.', 'err');
+  });
+}
+
 // ---- shared storage: free Supabase project over its REST API, offline-first
-var SUPA_URL = 'https://dqjqlhwjrhqimaluildp.supabase.co';
-var SUPA_KEY = 'sb_publishable_0-tjeOL0f_krqg3l6GzqFQ_HXAOhnvN';
+// SUPA_URL / SUPA_KEY / sHeaders في shared.js
 var srvMap = {};
 var srvSwaps = {};
 var srvHolT = 0;
 var sync = {busy:false, online:false, lastOk:0, timer:null};
 
-function sHeaders(extra){
-  var h = {'apikey':SUPA_KEY, 'Authorization':'Bearer ' + SUPA_KEY};
-  if(extra){ for(var k in extra){ h[k] = extra[k]; } }
-  return h;
-}
 function rowOf(L){
   return {id:L.id, who:L.who || '', start_date:L.start, end_date:L.end, sub:L.sub || '', days:L.days || 0, deleted:false, updated_at:L.t || Date.now()};
 }
@@ -995,7 +1100,7 @@ function syncMsg(){
 }
 function sigOf(L){ return [L.who, L.start, L.end, L.sub || ''].join('|'); }
 
-function mergeServer(rows, swRows, cfg){
+function mergeServer(rows, swRows, cfg, reqRows){
   var changed = false, changedSw = false;
   srvMap = {};
   (rows || []).forEach(function(r){ srvMap[r.id] = r; });
@@ -1042,6 +1147,8 @@ function mergeServer(rows, swRows, cfg){
     data.holidays = cfg.dates.slice(); data.holT = cfg.updated_at || 0; changed = true;
   }
   srvHolT = (cfg && cfg.updated_at) || 0;
+  reqs = (reqRows || []).filter(function(r){ return !r.deleted && r.status === 'pending'; });
+  renderReqs();
   var seen = {}, keep = [];
   data.leaves.slice().sort(function(a, b){ return (srvMap[a.id] ? 0 : 1) - (srvMap[b.id] ? 0 : 1); }).forEach(function(L){
     var k = sigOf(L);
@@ -1056,10 +1163,11 @@ function syncPull(){
   return Promise.all([
     fetch(SUPA_URL + '/rest/v1/leaves?select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); }),
     fetch(SUPA_URL + '/rest/v1/config?id=eq.holidays&select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); }),
-    fetch(SUPA_URL + '/rest/v1/swaps?select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
+    fetch(SUPA_URL + '/rest/v1/swaps?select=*', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); }),
+    fetch(SUPA_URL + '/rest/v1/requests?select=*&status=eq.pending&deleted=eq.false', {headers:sHeaders(), cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('http ' + r.status); return r.json(); })
   ]).then(function(res){
     sync.online = true; sync.lastOk = Date.now();
-    mergeServer(res[0], res[2], res[1] && res[1][0]);
+    mergeServer(res[0], res[2], res[1] && res[1][0], res[3]);
     syncMsg();
   }).catch(function(){
     sync.online = false; syncMsg();
