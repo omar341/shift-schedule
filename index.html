@@ -167,7 +167,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .codeback{position:fixed; inset:0; background:rgba(6,12,18,.55); display:flex; align-items:center; justify-content:center; padding:18px; z-index:50}
 .codepane{width:100%; max-width:340px; background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:18px}
 .codepane h3{margin:0 0 6px; font-size:1.05rem; font-weight:800}
-.codepane input{width:100%; box-sizing:border-box; padding:12px 14px; font-size:1.05rem; border:1px solid var(--line); border-radius:14px; background:var(--bg); letter-spacing:.18em; text-align:center}
+.codepane input{width:100%; box-sizing:border-box; padding:12px 14px; font-size:1.05rem; border:1px solid var(--line); border-radius:14px; background:var(--bg); text-align:center}
 .codepane .btns{display:flex; gap:8px; margin-top:12px}
 .codepane .btns button{flex:1}
 .footlnk{margin-top:18px; text-align:center; font-size:.9rem; color:var(--muted)}
@@ -984,7 +984,7 @@ document.getElementById('codeWrap').addEventListener('click', function(e){ if(e.
 
 function sentWhen(ts){
   if(!ts) return '';
-  try{ return new Date(+ts).toLocaleString('ar-EG', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}); }catch(e){ return ''; }
+  try{ return new Date(+ts).toLocaleString('ar-EG-u-nu-latn', {day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}); }catch(e){ return ''; }
 }
 function setReqMsg(txt, cls){
   var m = document.getElementById('reqMsg');
