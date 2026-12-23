@@ -173,8 +173,30 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--ring); outline-
 .footlnk{margin-top:18px; text-align:center; font-size:.9rem; color:var(--muted)}
 .footlnk a{color:var(--ring); font-weight:600}
 </style>
+<!-- بوابة الصفحة: الجدول مبيظهرش قبل ما يتكتب كود الاعتماد (نفس APPROVE_CODE) -->
+<style>
+#gateScreen{display:none}
+html[data-gate="locked"] #gateScreen{display:flex; background:var(--bg); z-index:60}
+html[data-gate="locked"] body > *:not(#gateScreen){display:none !important}
+html[data-gate="locked"] body{overflow:hidden}
+</style>
+<script>
+(function(){
+  try{ if(localStorage.getItem('airport2.pagegate.v1')) return; }catch(e){}
+  document.documentElement.setAttribute('data-gate','locked');
+})();
+</script>
 </head>
 <body>
+<div class="codeback" id="gateScreen">
+  <div class="codepane" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <h3 id="gateTitle">جدول شيفتات مطار 2</h3>
+    <div class="sub" style="margin-bottom:10px">اكتب كود الاعتماد عشان يفتح الجدول. الكود بيتحفظ على الجهاز ده، فمش هتكتبه كل مرة.</div>
+    <input id="gateInput" type="password" inputmode="numeric" autocomplete="off" placeholder="الكود" aria-label="كود فتح الجدول">
+    <div class="msg err" id="gateMsg" role="alert"></div>
+    <div class="btns"><button type="button" class="pri" id="gateOk">فتح الجدول</button></div>
+  </div>
+</div>
 <main>
   <h1>جدول شيفتات مطار 2</h1>
   <div class="chips" id="tabs" style="margin:0 0 12px"></div>
@@ -1534,5 +1556,31 @@ renderTrip();
 showView('sched');
 select(todayT);
 </script>
+// ---- بوابة الصفحة: نفس كود الاعتماد (APPROVE_CODE)
+(function(){
+  var GATE_KEY = 'airport2.pagegate.v1';
+  var scr = document.getElementById('gateScreen');
+  if(!scr) return;
+  var saved = null;
+  try{ saved = localStorage.getItem(GATE_KEY); }catch(e){}
+  if(saved === APPROVE_CODE){ document.documentElement.removeAttribute('data-gate'); return; }
+  document.documentElement.setAttribute('data-gate','locked');
+  var inp = document.getElementById('gateInput');
+  var msg = document.getElementById('gateMsg');
+  function open(){
+    try{ localStorage.setItem(GATE_KEY, APPROVE_CODE); }catch(e){}
+    try{ sessionStorage.setItem(CODE_KEY, '1'); }catch(e){}
+    document.documentElement.removeAttribute('data-gate');
+    inp.value = '';
+  }
+  function tryOpen(){
+    var v = (inp.value || '').trim();
+    if(v !== APPROVE_CODE){ msg.textContent = 'الكود غلط، جرب تاني.'; inp.value = ''; inp.focus(); return; }
+    open();
+  }
+  document.getElementById('gateOk').addEventListener('click', tryOpen);
+  inp.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); tryOpen(); } });
+  setTimeout(function(){ inp.focus(); }, 80);
+})();
 </body>
 </html>
